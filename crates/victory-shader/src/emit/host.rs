@@ -59,7 +59,7 @@ fn target_format(e: &SigElement) -> DXGI_FORMAT {
 }
 
 fn err(e: windows::core::Error) -> String {
-    e.message().to_string()
+    format!("HRESULT 0x{:08X}: {}", e.code().0 as u32, e.message())
 }
 
 fn software(desc: &DXGI_ADAPTER_DESC1) -> bool {
@@ -349,13 +349,15 @@ impl Host {
             let mut blob = None;
             let mut error = None;
             D3D12SerializeVersionedRootSignature(&desc, &mut blob, Some(&mut error))
-                .map_err(err)?;
+                .map_err(|e| format!("D3D12SerializeVersionedRootSignature: {}", err(e)))?;
             let blob: ID3DBlob = blob.ok_or("no root signature blob")?;
             let bytes = std::slice::from_raw_parts(
                 blob.GetBufferPointer().cast::<u8>(),
                 blob.GetBufferSize(),
             );
-            self.device.CreateRootSignature(0, bytes).map_err(err)
+            self.device
+                .CreateRootSignature(0, bytes)
+                .map_err(|e| format!("CreateRootSignature: {}", err(e)))
         }
     }
 
@@ -384,7 +386,8 @@ impl Host {
             ..Default::default()
         };
         // SAFETY: the description points at live data.
-        unsafe { self.device.CreateComputePipelineState(&desc) }.map_err(|e| self.explained(e))
+        unsafe { self.device.CreateComputePipelineState(&desc) }
+            .map_err(|e| format!("CreateComputePipelineState: {}", self.explained(e)))
     }
 
     /// The error with the debug layer's messages since the last call, if
@@ -519,7 +522,7 @@ impl Host {
         }
         // SAFETY: the description points at live data.
         let pso = unsafe { self.device.CreateGraphicsPipelineState(&desc) };
-        pso.map_err(err)
+        pso.map_err(|e| format!("CreateGraphicsPipelineState: {}", err(e)))
     }
 
     /// A mesh pipeline from a mesh and a pixel shader (user data of the mesh
@@ -629,7 +632,8 @@ impl Host {
         };
         let device: ID3D12Device2 = self.device.cast().map_err(err)?;
         // SAFETY: the stream points at live data and outlives the call.
-        unsafe { device.CreatePipelineState(&desc) }.map_err(err)
+        unsafe { device.CreatePipelineState(&desc) }
+            .map_err(|e| format!("CreatePipelineState (mesh): {}", err(e)))
     }
 }
 
